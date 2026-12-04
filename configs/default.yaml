@@ -1,0 +1,64 @@
+# Central config. Override any key from the CLI:  --set train.epochs=10 model.arch=simple
+paths:
+  data_root: data                     # everything generated lives under here (gitignored)
+  womd_train: gs://waymo_open_dataset_motion_v_1_3_0/uncompressed/scenario/training
+  womd_val:   gs://waymo_open_dataset_motion_v_1_3_0/uncompressed/scenario/validation_interactive
+  womdr_dir:  data/womdr_json          # extracted WOMD-Reasoning training/ + validation_interactive/
+  processed:  data/processed
+  embeddings: data/embeddings
+  runs:       runs
+  results:    results
+
+preprocess:
+  train_shards: 250                    # of 1000; ~10% of scenes are covered by WOMD-R
+  val_shards: 150                      # all of validation_interactive
+  workers: 8
+  hist_steps: 11                       # 1.1 s @ 10 Hz incl. current step
+  fut_steps: 80                        # 8 s
+  max_agents: 32                       # nearest agents incl. ego (ego is index 0)
+  max_polylines: 128
+  poly_points: 10                      # points per polyline segment
+  map_radius: 80.0                     # metres, ego frame
+  delete_raw: true                     # delete each downloaded shard after parsing
+
+text:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  batch_size: 256
+  # categories; history-derivable vs future-derived is the core of the shortcut audit
+  categories: [env, ego, sur, interaction, intention]
+  future_derived: [interaction, intention]
+
+split:
+  test_frac: 0.5                       # WOMD-R val -> val (model selection) / test (reporting), by sid hash
+
+model:
+  arch: mtr_lite                       # mtr_lite | simple  (simple ~ older MLP-pooling predictor)
+  d_model: 128
+  n_heads: 4
+  enc_layers: 3
+  dec_layers: 2
+  n_modes: 6
+  dropout: 0.1
+  text_dim: 384
+
+train:
+  epochs: 40
+  batch_size: 128
+  lr: 6.0e-4
+  wd: 1.0e-2
+  grad_clip: 1.0
+  text_dropout: 0.0                    # prob. of dropping all text tokens per sample (teacher robustness)
+  seeds: [0, 1, 2]
+  device: auto
+
+generator:                              # stand-in for Motion-LLaVA: motion -> language embedding
+  kind: mlp                            # mlp | knn
+  folds: 5
+  epochs: 60
+  hidden: 512
+  knn_k: 1
+
+distill:
+  w_repr: 1.0
+  w_traj: 0.5
+  traj_warmup: 0                       # epochs before distillation terms switch on
