@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Whole project, in order: Phase 1 audit -> Phase 2 teacher + stacking-leak test -> Phase 3 distillation
+# -> Phase 4 ablations, report and figures. Resumable: re-run after any interruption and finished
+# runs are skipped.
+#   bash run_everything.sh                        # full run, shard counts from womd_audit/config.py
+#   bash run_everything.sh --shards 50            # quicker first pass (args go to Phase 1 step 1)
+#   QUICK=1 bash run_everything.sh --shards 50    # 1 seed, 15 epochs: a fast end-to-end check
+set -e
+cd "$(dirname "$0")"
+
+# Phase 1 writes here; every later stage reads the same files.
+S=(paths.processed=womd_audit/data/processed paths.embeddings=womd_audit/embeddings)
+if [ -n "$QUICK" ]; then S+=(train.seeds=[0] train.epochs=15 generator.epochs=20 generator.folds=3); fi
+
+echo "===== PHASE 1: representation audit ====="
+bash womd_audit/run_phase1.sh "$@"
+
+echo "===== PHASE 2: teacher + stacking-leak ladder ====="
+python scripts/03_audit.py --set "${S[@]}"
+python scripts/04_ladder.py --set "${S[@]}"                                              # all text, both archs
+python scripts/04_ladder.py --archs mtr_lite --conds gold_gen insample_gen oof_gen --set generator.kind=knn "${S[@]}"   # retrieval generator
+
+echo "===== PHASE 3: distillation into text-free students ====="
+python scripts/05_distill.py --archs mtr_lite simple --set "${S[@]}"
+
+echo "===== PHASE 4: ablations ====="
+# which Q&A category carries the signal? teacher (gold text) with one category at a time
+for c in intention interaction env ego sur; do
+  python scripts/04_ladder.py --archs mtr_lite --conds gold_gold --cats "$c" --set "${S[@]}"
+done
+# future-derived text only: full ladder + distillation
+python scripts/04_ladder.py --archs mtr_lite --cats interaction intention --set "${S[@]}"
+python scripts/05_distill.py --archs mtr_lite --cats interaction intention --set "${S[@]}"
+
+echo "===== REPORT ====="
+python scripts/06_report.py --set "${S[@]}"
+python scripts/07_qualitative.py --arch mtr_lite --variant repr+traj --set "${S[@]}"
+echo "Done -> womd_audit/results/PHASE1_SUMMARY.md and results/REPORT.md (+ figures in both folders)"

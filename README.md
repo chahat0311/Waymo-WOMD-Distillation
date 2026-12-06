@@ -95,7 +95,9 @@ gcloud auth login                   # account that accepted the Waymo Open Datas
 ## Run
 
 ```bash
-bash scripts/run_all.sh                       # everything, resumable
+bash run_everything.sh                        # Phase 1 -> 4 + report, resumable (see "Run manual" below)
+QUICK=1 bash run_everything.sh --shards 50    # fast end-to-end check: 1 seed, 15 epochs
+bash scripts/run_all.sh                       # Phases 2-4 only, with scripts/01-02 doing the preprocessing
 # or step by step; any config key can be overridden:
 python scripts/01_preprocess.py --set preprocess.train_shards=100 preprocess.workers=16
 python scripts/02_embed_text.py
