@@ -99,9 +99,19 @@ class Predictor(nn.Module):
         return dict(traj=traj, logp=logp, rep=rep)
 
 
-def build(cfg, n_text_cats, use_text, arch=None):
+ARCHS = ["simple", "mtr_lite", "wayformer", "mtr"]
+
+
+def build(cfg, n_text_cats, use_text, arch=None, anchors=None):
+    """arch: simple | mtr_lite | wayformer | mtr  (mtr needs `anchors`: k-means endpoints, see Bundle.anchors)."""
     m = dict(cfg["model"])
     if arch:
         m["arch"] = arch
     P = cfg["preprocess"]
+    if m["arch"] == "mtr":
+        from womd.sota import MTR
+        return MTR(m, P["hist_steps"], P["fut_steps"], n_text_cats, use_text, anchors)
+    if m["arch"] == "wayformer":
+        from womd.sota import Wayformer
+        return Wayformer(m, P["hist_steps"], P["fut_steps"], n_text_cats, use_text)
     return Predictor(m, P["hist_steps"], P["fut_steps"], n_text_cats, use_text)

@@ -36,6 +36,17 @@ class Bundle:
         self.test = D.TensorData(self.arr_test, self.dev)
         print(f"train={self.train.n} val={self.val.n} test={self.test.n} text cats={self.used_cats} device={self.dev}")
 
+    def anchors(self, k=None):
+        """MTR intention points: k-means of training ego endpoints (ego frame), cached."""
+        if getattr(self, "_anchors", None) is None:
+            from sklearn.cluster import KMeans
+            k = k or self.cfg["model"].get("n_anchors", 64)
+            fv = self.arr_tr["fut_valid"]
+            last = fv.shape[1] - 1 - np.argmax(fv[:, ::-1], 1)
+            ends = self.arr_tr["fut"][np.arange(len(fv)), last, :2]
+            self._anchors = KMeans(n_clusters=min(k, len(ends)), n_init=4, random_state=0).fit(ends).cluster_centers_
+        return self._anchors
+
     def labels(self, split):
         a = getattr(self, f"arr_{split}")
         return D.maneuver_labels(a["fut"], a["fut_valid"])

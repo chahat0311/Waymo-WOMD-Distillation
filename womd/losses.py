@@ -37,6 +37,6 @@ def traj_distill(s_out, t_out, valid):
     d = ((st[:, :, None] - tt[:, None]).norm(dim=-1) * v[:, None, None]).sum(-1) / v.sum(-1)[:, None, None].clamp(min=1)
     nn_idx = d.argmin(1)                                                     # (B,Kt) best student per teacher mode
     reg = (d.gather(1, nn_idx[:, None]).squeeze(1) * tp).sum(-1).mean()
-    q = torch.zeros_like(tp).scatter_add_(1, nn_idx, tp)                    # target distribution over student modes
+    q = torch.zeros_like(s_out["logp"]).scatter_add_(1, nn_idx, tp)          # target distribution over student modes (any K)
     cls = -(q * s_out["logp"]).sum(-1).mean()
     return reg + cls

@@ -57,7 +57,7 @@ def fit(cfg, model, train, val, seed=0, teacher=None, w_repr=0.0, w_traj=0.0, lo
         for b in train.batches(tc["batch_size"], shuffle=True, gen=gen):
             with torch.autocast(dev.type, dtype=torch.bfloat16, enabled=amp):
                 out = model(b, text_dropout=tc["text_dropout"])
-                loss, parts = losses.wta_loss(out, b)
+                loss, parts = model.loss(out, b) if hasattr(model, "loss") else losses.wta_loss(out, b)
                 if teacher is not None and ep > warmup_ep:
                     with torch.no_grad():
                         t_out = teacher(b)
@@ -65,8 +65,8 @@ def fit(cfg, model, train, val, seed=0, teacher=None, w_repr=0.0, w_traj=0.0, lo
                         lr_ = losses.repr_distill(out["rep"].float(), t_out["rep"].float(), proj)
                         loss = loss + w_repr * lr_; parts["repr"] = lr_.item()
                     if w_traj > 0:
-                        lt = losses.traj_distill({k: v.float() for k, v in out.items()},
-                                                 {k: v.float() for k, v in t_out.items()}, b["fut_valid"])
+                        lt = losses.traj_distill({k: v.float() for k, v in out.items() if torch.is_tensor(v)},
+                                                 {k: v.float() for k, v in t_out.items() if torch.is_tensor(v)}, b["fut_valid"])
                         loss = loss + w_traj * lt; parts["traj_kd"] = lt.item()
             opt.zero_grad(set_to_none=True)
             loss.backward()
