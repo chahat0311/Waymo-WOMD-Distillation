@@ -32,7 +32,7 @@ split:
   test_frac: 0.5                       # WOMD-R val -> val (model selection) / test (reporting), by sid hash
 
 model:
-  arch: mtr_lite                       # mtr_lite | simple  (simple ~ older MLP-pooling predictor)
+  arch: mtr_lite                       # simple | mtr_lite | wayformer | mtr  (see womd/sota.py)
   d_model: 128
   n_heads: 4
   enc_layers: 3
@@ -40,6 +40,9 @@ model:
   n_modes: 6
   dropout: 0.1
   text_dim: 384
+  n_anchors: 64                        # MTR intention points (k-means of training endpoints)
+  nms_thresh: 2.5                      # MTR endpoint NMS distance (m)
+  n_latents: 64                        # Wayformer latent queries
 
 train:
   epochs: 40
