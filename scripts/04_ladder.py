@@ -89,7 +89,7 @@ for arch in args.archs:
             tr, va, te = condition_data(cond)
             if cond == "gold_gen":                # select on gold val (its training distribution)
                 va = B.val
-            model = Mdl.build(cfg, len(B.used_cats), use_text=cond != "motion_only", arch=arch)
+            model = Mdl.build(cfg, len(B.used_cats), use_text=cond != "motion_only", arch=arch, anchors=B.anchors() if arch == "mtr" else None)
             tag = f"[{arch}|{cond}|s{seed}]"
             # runs that use generated text carry the generator in their file names (mlp keeps plain names)
             name = f"{arch}_{cond}" + (f"_{gcfg['kind']}" if cond.endswith("_gen") and gcfg["kind"] != "mlp" else "") + f"_s{seed}"

@@ -34,7 +34,7 @@ W = {"baseline": (0, 0), "repr": (dc["w_repr"], 0), "traj": (0, dc["w_traj"]), "
 
 for arch in args.archs:
     # ------------------------------------------------------------ teacher
-    teacher = Mdl.build(cfg, len(B.used_cats), use_text=True, arch=arch)
+    teacher = Mdl.build(cfg, len(B.used_cats), use_text=True, arch=arch, anchors=B.anchors() if arch == "mtr" else None)
     reuse = ckpt_path(cfg, "ladder", catset, f"{arch}_gold_gold_s0")
     own = ckpt_path(cfg, "distill", catset, f"{arch}_teacher")
     if os.path.exists(reuse):
@@ -58,7 +58,7 @@ for arch in args.archs:
             if done(res_csv, **key):
                 print("done:", key); continue
             wr, wt = W[var]
-            student = Mdl.build(cfg, len(B.used_cats), use_text=False, arch=arch)
+            student = Mdl.build(cfg, len(B.used_cats), use_text=False, arch=arch, anchors=B.anchors() if arch == "mtr" else None)
             tag = f"[{arch}|{var}|s{seed}]"
             student, val_m, _ = T.fit(cfg, student, B.train, B.val, seed,
                                       teacher=teacher if (wr or wt) else None, w_repr=wr, w_traj=wt, tag=tag,

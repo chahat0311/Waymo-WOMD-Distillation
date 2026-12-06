@@ -24,7 +24,7 @@ catset = "+".join(B.used_cats)
 
 
 def load(var):
-    m = Mdl.build(cfg, len(B.used_cats), use_text=False, arch=args.arch)
+    m = Mdl.build(cfg, len(B.used_cats), use_text=False, arch=args.arch, anchors=B.anchors() if args.arch == "mtr" else None)
     m.load_state_dict(torch.load(ckpt_path(cfg, "distill", catset, f"{args.arch}_{var}_s{args.seed}"), map_location="cpu"))
     return m.to(B.dev)
 
