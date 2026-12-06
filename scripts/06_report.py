@@ -110,8 +110,9 @@ if os.path.exists(p):
         out += [f"\n### {arch} | text={cats} | generator={gen}\n", pd.DataFrame(rows).to_markdown(index=False), "\n"]
         # paired per-scene CIs
         base, _ = per_scene(f"ladder_{cats}_{arch}_motion_only_s*.npz")
-        ins, _ = per_scene(f"ladder_{cats}_{arch}_insample_gen_s*.npz")
-        oof, _ = per_scene(f"ladder_{cats}_{arch}_oof_gen_s*.npz")
+        suf = "" if gen == "mlp" else f"_{gen}"
+        ins, _ = per_scene(f"ladder_{cats}_{arch}_insample_gen{suf}_s*.npz")
+        oof, _ = per_scene(f"ladder_{cats}_{arch}_oof_gen{suf}_s*.npz")
         lines = []
         for name, a, b in [("insample_gen − oof_gen", ins, oof), ("oof_gen − motion_only", oof, base),
                            ("insample_gen − motion_only", ins, base)]:
@@ -127,6 +128,22 @@ if os.path.exists(p):
              f"Training-time language source ({arch})", "test minFDE6 @ 8 s (m)  — lower is better",
              os.path.join(R, f"fig_ladder_{arch}_{gen}.png"),
              ref=g[g.cond == "motion_only"][KEY].mean() if "motion_only" in present else None)
+
+# ---------------------------------------------------------------- category ablation (gold-text teacher)
+p = os.path.join(R, "ladder.csv")
+if os.path.exists(p):
+    df = pd.read_csv(p)
+    g = df[(df.cond == "gold_gold") & (df.arch == "mtr_lite")].drop_duplicates(["cats", "seed"])
+    base = df[(df.cond == "motion_only") & (df.arch == "mtr_lite")][KEY].mean()
+    if g.cats.nunique() > 1:
+        rows = []
+        for cats, gc in g.groupby("cats"):
+            rows.append(dict(text_categories=cats, n_seeds=len(gc), minFDE6_8s=gc[KEY].mean(),
+                             std=gc[KEY].std(), gain_vs_motion_only_m=base - gc[KEY].mean()))
+        t = pd.DataFrame(rows).sort_values("minFDE6_8s")
+        out += ["\n## Phase 4 — which Q&A category carries the signal? (gold-text teacher, mtr_lite)\n",
+                f"_motion-only reference: {base:.3f} m. Larger gain = more useful (and, for future-derived categories, more privileged)._\n",
+                t.round(3).to_markdown(index=False), "\n"]
 
 # ---------------------------------------------------------------- distillation
 p = os.path.join(R, "distill.csv")

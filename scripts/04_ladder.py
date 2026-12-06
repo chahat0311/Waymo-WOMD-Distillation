@@ -35,25 +35,27 @@ res_csv = os.path.join(cfg["paths"]["results"], "ladder.csv")
 gcfg = cfg["generator"]
 
 # ---------------------------------------------------------------- generated language (once)
-cache = os.path.join(cfg["paths"]["embeddings"], f"generated_{gcfg['kind']}_{catset}.npz")
-if os.path.exists(cache):
-    z = np.load(cache)
-    ins, oof, gval, gtest = z["ins"], z["oof"], z["val"], z["test"]
-else:
-    Xtr, Xva, Xte = (D.motion_vector(a) for a in (B.arr_tr, B.arr_val, B.arr_test))
-    print("fitting language generator (in-sample + %d-fold OOF) ..." % gcfg["folds"])
-    ins, oof, (gval, gtest) = G.cross_fit(Xtr, B.arr_tr["text"], B.arr_tr["text_mask"], [Xva, Xte], gcfg, B.dev)
-    np.savez(cache, ins=ins, oof=oof, val=gval, test=gtest)
+NEED_GEN = any(c in ("gold_gen", "insample_gen", "oof_gen") for c in args.conds)
+if NEED_GEN:
+    cache = os.path.join(cfg["paths"]["embeddings"], f"generated_{gcfg['kind']}_{catset}.npz")
+    if os.path.exists(cache):
+        z = np.load(cache)
+        ins, oof, gval, gtest = z["ins"], z["oof"], z["val"], z["test"]
+    else:
+        Xtr, Xva, Xte = (D.motion_vector(a) for a in (B.arr_tr, B.arr_val, B.arr_test))
+        print("fitting language generator (in-sample + %d-fold OOF) ..." % gcfg["folds"])
+        ins, oof, (gval, gtest) = G.cross_fit(Xtr, B.arr_tr["text"], B.arr_tr["text_mask"], [Xva, Xte], gcfg, B.dev)
+        np.savez(cache, ins=ins, oof=oof, val=gval, test=gtest)
 
-# train/test language mismatch: the quantity the stacking leak is about
-q = {name: G.cosine_to_gold(pred, gold["text"], gold["text_mask"])
-     for name, pred, gold in [("train_insample", ins, B.arr_tr), ("train_oof", oof, B.arr_tr),
-                              ("test", gtest, B.arr_test)]}
-qrows = [dict(generator=gcfg["kind"], cats=catset, source=k, **{c: float(v[i]) for i, c in enumerate(B.used_cats)})
-         for k, v in q.items()]
-import pandas as pd  # noqa: E402
-pd.DataFrame(qrows).to_csv(os.path.join(cfg["paths"]["results"], f"language_quality_{gcfg['kind']}_{catset}.csv"), index=False)
-print(pd.DataFrame(qrows).round(3).to_string(index=False))
+    # train/test language mismatch: the quantity the stacking leak is about
+    q = {name: G.cosine_to_gold(pred, gold["text"], gold["text_mask"])
+         for name, pred, gold in [("train_insample", ins, B.arr_tr), ("train_oof", oof, B.arr_tr),
+                                  ("test", gtest, B.arr_test)]}
+    qrows = [dict(generator=gcfg["kind"], cats=catset, source=k, **{c: float(v[i]) for i, c in enumerate(B.used_cats)})
+             for k, v in q.items()]
+    import pandas as pd  # noqa: E402
+    pd.DataFrame(qrows).to_csv(os.path.join(cfg["paths"]["results"], f"language_quality_{gcfg['kind']}_{catset}.csv"), index=False)
+    print(pd.DataFrame(qrows).round(3).to_string(index=False))
 
 ones_tr = np.ones(B.arr_tr["text_mask"].shape, bool)
 ones_va = np.ones(B.arr_val["text_mask"].shape, bool)
@@ -89,11 +91,13 @@ for arch in args.archs:
                 va = B.val
             model = Mdl.build(cfg, len(B.used_cats), use_text=cond != "motion_only", arch=arch)
             tag = f"[{arch}|{cond}|s{seed}]"
+            # runs that use generated text carry the generator in their file names (mlp keeps plain names)
+            name = f"{arch}_{cond}" + (f"_{gcfg['kind']}" if cond.endswith("_gen") and gcfg["kind"] != "mlp" else "") + f"_s{seed}"
             model, val_m, _ = T.fit(cfg, model, tr, va, seed, tag=tag,
-                                    log_path=os.path.join(cfg["paths"]["runs"], "ladder", catset, f"{arch}_{cond}_s{seed}.json"))
+                                    log_path=os.path.join(cfg["paths"]["runs"], "ladder", catset, f"{name}.json"))
             test_m, ps = metrics.evaluate(model, te)
-            save_model(model, ckpt_path(cfg, "ladder", catset, f"{arch}_{cond}_s{seed}"))
-            save_per_scene(cfg, f"ladder_{catset}_{arch}_{cond}_s{seed}", ps, B.labels("test"))
+            save_model(model, ckpt_path(cfg, "ladder", catset, name))
+            save_per_scene(cfg, f"ladder_{catset}_{name}", ps, B.labels("test"))
             append_rows(res_csv, [dict(**key, **{f"test_{k}": v for k, v in test_m.items()},
                                        **{f"val_{k}": v for k, v in val_m.items()})])
             print(tag, {k: round(v, 3) for k, v in test_m.items()}, flush=True)
