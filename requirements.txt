@@ -9,4 +9,5 @@ protobuf>=3.20
 torch>=2.1
 sentence-transformers>=2.2
 # installed with --no-deps by scripts/00_setup.sh (only its protobuf modules are used):
+umap-learn  # optional (step 6 falls back to t-SNE)
 # waymo-open-dataset-tf-2-12-0==1.6.7

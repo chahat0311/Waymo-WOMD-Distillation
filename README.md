@@ -11,6 +11,46 @@ Investigating language-assisted motion prediction and potential stacking leakage
 3. **Predictor strength.** Does the value of language shrink as the motion predictor gets stronger? (`simple` pooling predictor vs `mtr_lite` transformer)
 4. **Language as privileged information.** Can a language-aware teacher be distilled into a student that uses **no text and no LLM at inference**, and how much of the teacher's advantage does the student recover?
 
+## Phase 1 — representation audit (`womd_audit/`)
+
+Answers the first question before any model is trained: **is language privileged information, useful and not redundant with motion?**
+
+```
+womd_audit/
+├── data/
+│   ├── womd_shards/      # optional local TFRecords: womd_shards/<split>/  (otherwise streamed from GCS)
+│   ├── womdr_json/       # extracted WOMD-R JSONs: womdr_json/training/, womdr_json/validation_interactive/
+│   ├── processed/        # step 1: compact .npz per split
+│   └── features/         # step 2: motion features + maneuver labels
+├── embeddings/           # step 3: sentence-transformer embeddings per Q&A category
+├── results/              # steps 4-6: CSVs, figures, PHASE1_SUMMARY.md
+├── step1_filter_and_save.py
+├── step2_extract_features.py
+├── step3_embed_text.py
+├── step4_probe.py
+├── step5_complementarity.py
+├── step6_visualize.py
+├── run_phase1.sh
+└── config.py
+```
+
+| Step | What it does |
+|---|---|
+| 1 | Stream WOMD shards, keep scenes with a WOMD-R record, save ego-centric arrays + Q&A |
+| 2 | Kinematic and full motion-history features; 4-class future maneuver label (straight/left/right/stop); 3 s / 8 s positions |
+| 3 | all-MiniLM-L6-v2 embeddings per category (env, ego, sur, interaction, intention) + all text joined |
+| 4 | Probing classifiers: macro-F1 (95% bootstrap CI) per input vs majority and shuffled-text controls |
+| 5 | Complementarity: F1(motion + text) − F1(motion), linear and MLP, paired bootstrap CI |
+| 6 | UMAP/t-SNE of text embeddings coloured by actual maneuver, probe and complementarity figures, summary |
+
+```bash
+bash womd_audit/run_phase1.sh                 # shard counts from womd_audit/config.py
+bash womd_audit/run_phase1.sh --shards 50     # quicker first pass
+```
+
+Phase 1 writes the same formats the later stages read, so you can continue directly:
+`python scripts/04_ladder.py --set paths.processed=womd_audit/data/processed paths.embeddings=womd_audit/embeddings`
+
 ## Method overview
 
 | Stage | Script | Output |
