@@ -5,6 +5,7 @@
 #   bash run_everything.sh                        # full run, shard counts from womd_audit/config.py
 #   bash run_everything.sh --shards 50            # quicker first pass (args go to Phase 1 step 1)
 #   QUICK=1 bash run_everything.sh --shards 50    # 1 seed, 15 epochs: a fast end-to-end check
+#   SOTA=0 bash run_everything.sh                 # skip the MTR / Wayformer runs
 set -e
 cd "$(dirname "$0")"
 
@@ -19,9 +20,13 @@ echo "===== PHASE 2: teacher + stacking-leak ladder ====="
 python scripts/03_audit.py --set "${S[@]}"
 python scripts/04_ladder.py --set "${S[@]}"                                              # all text, both archs
 python scripts/04_ladder.py --archs mtr_lite --conds gold_gen insample_gen oof_gen --set generator.kind=knn "${S[@]}"   # retrieval generator
+if [ "${SOTA:-1}" != "0" ]; then   # state-of-the-art re-implementations on the core conditions
+  python scripts/04_ladder.py --archs mtr wayformer --conds motion_only gold_gold insample_gen oof_gen --set "${S[@]}"
+fi
 
 echo "===== PHASE 3: distillation into text-free students ====="
 python scripts/05_distill.py --archs mtr_lite simple --set "${S[@]}"
+if [ "${SOTA:-1}" != "0" ]; then python scripts/05_distill.py --archs mtr wayformer --set "${S[@]}"; fi
 
 echo "===== PHASE 4: ablations ====="
 # which Q&A category carries the signal? teacher (gold text) with one category at a time
@@ -35,4 +40,5 @@ python scripts/05_distill.py --archs mtr_lite --cats interaction intention --set
 echo "===== REPORT ====="
 python scripts/06_report.py --set "${S[@]}"
 python scripts/07_qualitative.py --arch mtr_lite --variant repr+traj --set "${S[@]}"
+if [ "${SOTA:-1}" != "0" ]; then python scripts/07_qualitative.py --arch mtr --variant repr+traj --set "${S[@]}"; fi
 echo "Done -> womd_audit/results/PHASE1_SUMMARY.md and results/REPORT.md (+ figures in both folders)"

@@ -75,7 +75,18 @@ Phase 1 writes the same formats the later stages read, so you can continue direc
 
 Retraining Motion-LLaVA is out of scope, so the *generator* is a light stand-in: `mlp` regresses text embeddings from motion, and `knn` retrieves real gold descriptions of the nearest training scenes. The experiment tests the **protocol** (in-sample vs out-of-fold), which is where the leak lives.
 
-**Models.** Ego-only, 8 s, 6 modes. `mtr_lite`: agent and map-polyline tokens (plus one token per text category) → transformer encoder → 6 learned mode queries decoded by a transformer decoder, with a constant-velocity prior and a residual. `simple`: max-pooling and MLPs (an older-style predictor). Training uses a winner-takes-all regression loss plus mode classification.
+**Models.** Ego-only, 8 s, 6 modes, all sharing one token interface so language, the leak ladder and distillation apply identically:
+
+| `arch` | What it is |
+|---|---|
+| `simple` | max-pooling + MLPs: an older pooling-style predictor |
+| `mtr_lite` | small transformer encoder-decoder with learned mode queries |
+| `mtr` | re-implementation of **MTR** (Shi et al., NeurIPS 2022): 64 k-means intention queries, iterative trajectory refinement with dynamic queries, anchor-assignment loss, endpoint NMS (`womd/sota.py`) |
+| `wayformer` | re-implementation of **Wayformer** (Nayakanti et al., ICRA 2023): per-timestep agent tokens, early fusion, Perceiver-style latent encoder (`womd/sota.py`) |
+
+The MTR and Wayformer models are reduced-scale re-implementations trained on our subset, not the official checkpoints; `womd/sota.py` lists what each leaves out.
+
+`mtr_lite`: agent and map-polyline tokens (plus one token per text category) → transformer encoder → 6 learned mode queries decoded by a transformer decoder, with a constant-velocity prior and a residual. `simple`: max-pooling and MLPs (an older-style predictor). Training uses a winner-takes-all regression loss plus mode classification.
 
 **Distillation.** `repr` is FitNets-style alignment of the ego token plus a mode summary. `traj` is alignment-free trajectory distillation: each teacher mode is matched to its nearest student mode, which avoids comparing unrelated mode indices.
 
